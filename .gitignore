@@ -1,0 +1,10 @@
+# 서명 키와 빌드 결과
+*.keystore
+app/out/
+dist/
+releases/
+__pycache__/
+
+# Windows·Google Drive 가 만드는 파일
+desktop.ini
+Thumbs.db
