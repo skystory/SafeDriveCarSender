@@ -45,6 +45,7 @@ public final class SenderService extends Service {
 
     private final String sessionId = UUID.randomUUID().toString().substring(0, 8);
     private final StateChangeLogger stateChangeLogger = new StateChangeLogger();
+    private final AltitudeFilter altitudeFilter = new AltitudeFilter();
     private HandlerThread workerThread;
     private Handler workerHandler;
     private SenderLog senderLog;
@@ -134,7 +135,6 @@ public final class SenderService extends Service {
 
     @Override
     public void onDestroy() {
-        workerHandler.removeCallbacks(tick);
         workerHandler.post(new Runnable() {
             @Override
             public void run() {
@@ -179,7 +179,8 @@ public final class SenderService extends Service {
             snapshot.gpsValid = snapshot.gpsAgeMs <= CarLocationReader.FRESH_FIX_MS;
             snapshot.latitude = location.getLatitude();
             snapshot.longitude = location.getLongitude();
-            snapshot.altitudeM = location.hasAltitude() ? location.getAltitude() : null;
+            Double reportedAltitudeM = location.hasAltitude() ? location.getAltitude() : null;
+            snapshot.altitudeM = altitudeFilter.filter(reportedAltitudeM, snapshot.usedSatelliteCount, nowMs);
             snapshot.accuracyM = location.hasAccuracy() ? location.getAccuracy() : null;
             snapshot.bearingDeg = location.hasBearing() ? location.getBearing() : null;
             snapshot.gpsSpeedKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : null;
@@ -211,7 +212,7 @@ public final class SenderService extends Service {
         boolean vehicleMoving = snapshot.vehicleSpeedKmh != null && snapshot.vehicleSpeedKmh >= MOVING_SPEED_KMH;
         boolean gpsMoving = snapshot.gpsValid && snapshot.gpsSpeedKmh != null && snapshot.gpsSpeedKmh >= MOVING_SPEED_KMH;
         long driveLogInterval = vehicleMoving || gpsMoving ? DRIVE_LOG_MOVING_MS : DRIVE_LOG_STOPPED_MS;
-        if (lastDriveLogAtMs == 0L || nowMs - lastDriveLogAtMs >= driveLogInterval) {
+        if (nowMs - lastDriveLogAtMs >= driveLogInterval) {
             lastDriveLogAtMs = nowMs;
             senderLog.drive(snapshot);
         }

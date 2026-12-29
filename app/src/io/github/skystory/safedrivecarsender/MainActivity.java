@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(COLOR_BACKGROUND);
         screen.setPadding(px(36), px(20), px(36), px(24));
-        screen.addView(buildHeader(), matchWidth(px(76)));
+        screen.addView(buildHeader(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(76)));
 
         LinearLayout valueRow = new LinearLayout(this);
         valueRow.addView(buildSpeedCard(), columnParams(5f, 0));
@@ -251,10 +251,6 @@ public final class MainActivity extends Activity {
         labelView.setTextColor(textColor);
         if (bold) labelView.setTypeface(Typeface.DEFAULT_BOLD);
         return labelView;
-    }
-
-    private LinearLayout.LayoutParams matchWidth(int height) {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height);
     }
 
     private LinearLayout.LayoutParams rowParams(float weight) {

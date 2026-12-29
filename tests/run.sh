@@ -7,6 +7,6 @@ test_classes=$(mktemp -d)
 trap 'rm -rf "$test_classes"' EXIT
 source_folder=app/src/io/github/skystory/safedrivecarsender
 javac -encoding UTF-8 -Xlint:-options -cp "$PLATFORM_JAR" -d "$test_classes" $(find tests/fakes tests/src -name '*.java') \
-    "$source_folder"/{CarSnapshot,CarPacket,SenderLog,HotspotNetwork,PhoneSender,VehicleSpeedReader,SettledText,UsbLogSaver}.java
+    "$source_folder"/{CarSnapshot,AltitudeFilter,CarLocationReader,CarPacket,SenderLog,HotspotNetwork,PhoneSender,VehicleSpeedReader,SettledText,UsbLogSaver}.java
 java -Dstdout.encoding=UTF-8 -cp "$test_classes:$PLATFORM_JAR" io.github.skystory.safedrivecarsender.SenderTests
 python3 tests/save_usb_test.py

@@ -4,8 +4,8 @@ import java.util.Locale;
 
 /** 폰으로 보내는 JSON 한 건. 형식은 docs/PROTOCOL.md. */
 final class CarPacket {
-    static final String PACKET_TYPE = "safedrive-car";
-    static final int PROTOCOL_VERSION = 1;
+    private static final String PACKET_TYPE = "safedrive-car";
+    private static final int PROTOCOL_VERSION = 1;
 
     private CarPacket() { }
 

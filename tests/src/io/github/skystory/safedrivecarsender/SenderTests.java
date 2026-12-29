@@ -29,6 +29,7 @@ public final class SenderTests {
 
     public static void main(String[] arguments) throws Exception {
         testPacket();
+        testMissingAltitude();
         testArpParsing();
         testSenderAndAcknowledgement();
         testSpeedReader();
@@ -76,6 +77,37 @@ public final class SenderTests {
         check(!invalidJson.contains("37.56") && invalidJson.contains("\"latitude\":null"), "오래된 위치는 보내지 않음");
         check(invalidJson.contains("\"speedValid\":false,\"speedKmh\":null,\"speedSource\":null}"), "차속 없음");
         Locale.setDefault(Locale.KOREA);
+    }
+
+    private static void testMissingAltitude() {
+        for (int usedSatelliteCount : new int[] { -1, 0, 3 }) {
+            AltitudeFilter fewSatelliteFilter = new AltitudeFilter();
+            for (long nowMs = 0L; nowMs <= 20000L; nowMs += 200L) {
+                check(fewSatelliteFilter.filter(0.0, usedSatelliteCount, nowMs) == null, "위성 부족한 고도 0 은 계속 없는 값: " + usedSatelliteCount);
+            }
+        }
+        AltitudeFilter altitudeFilter = new AltitudeFilter();
+        check(altitudeFilter.filter(null, 8, 0L) == null, "고도가 없으면 null");
+        check(altitudeFilter.filter(38.0, 0, 0L) == 38.0, "0 이 아닌 고도는 위성 수와 상관없이 그대로");
+        check(altitudeFilter.filter(-3.0, 0, 0L) == -3.0, "해수면보다 낮은 고도도 그대로");
+
+        // 터널: 고도 0 이 위성 수보다 먼저 오고(들어갈 때), 위성 수가 고도보다 먼저 온다(나올 때)
+        check(altitudeFilter.filter(0.0, 8, 1000L) == null, "들어갈 때 어긋난 0");
+        check(altitudeFilter.filter(0.0, 8, 1800L) == null, "들어갈 때 어긋난 0 이 이어짐");
+        check(altitudeFilter.filter(0.0, 0, 2000L) == null, "터널 안");
+        check(altitudeFilter.filter(0.0, 8, 60000L) == null, "나올 때 어긋난 0 (터널에 있던 시간은 세지 않음)");
+        check(altitudeFilter.filter(35.0, 8, 60200L) == 35.0, "나온 뒤 고도");
+
+        // 바닷가: 위성이 충분한 상태로 0 이 이어지면 실제 고도
+        check(altitudeFilter.filter(0.0, 8, 70000L) == null, "0 이 막 시작됨");
+        check(altitudeFilter.filter(0.0, 8, 70000L + AltitudeFilter.ZERO_CONFIRM_MS - 1L) == null, "확인 시간 직전");
+        check(altitudeFilter.filter(0.0, 8, 70000L + AltitudeFilter.ZERO_CONFIRM_MS) == 0.0, "확인 시간이 지나면 실제 0m");
+        check(AltitudeFilter.ZERO_CONFIRM_MS > CarLocationReader.FRESH_FIX_MS, "끊긴 위치의 0 이 확인되기 전에 위치가 무효가 됨");
+
+        CarSnapshot snapshot = sampleSnapshot();
+        snapshot.altitudeM = null;
+        String packetJson = CarPacket.toJson(snapshot, "abcd1234", 9);
+        check(packetJson.contains("\"gpsValid\":true") && packetJson.contains("\"altitudeM\":null"), "위치는 보내고 고도만 null " + packetJson);
     }
 
     private static void testArpParsing() throws Exception {

@@ -26,9 +26,9 @@ import java.util.Locale;
  * 저장에 실패해도 전송은 계속되고, 실패 여부만 화면에 알린다.
  */
 final class SenderLog {
-    static final String EVENT_FILE_NAME = "event.log";
-    static final String DRIVE_FILE_NAME = "drive.csv";
-    static final String OLD_SUFFIX = ".old";
+    private static final String EVENT_FILE_NAME = "event.log";
+    private static final String DRIVE_FILE_NAME = "drive.csv";
+    private static final String OLD_SUFFIX = ".old";
     static final String DRIVE_HEADER = "time,gps_valid,latitude,longitude,altitude_m,accuracy_m,bearing_deg,gps_speed_kmh,"
             + "gps_age_ms,satellites_used,vehicle_speed_kmh,speed_source,phones,phones_acknowledged,sent_packets";
     private static final int RECENT_EVENT_LIMIT = 60;
@@ -167,15 +167,11 @@ final class SenderLog {
     private void loadRecentEvents() {
         File eventFile = fileOf(EVENT_FILE_NAME);
         if (!eventFile.exists()) return;
-        BufferedReader eventReader = null;
-        try {
-            eventReader = new BufferedReader(new InputStreamReader(new FileInputStream(eventFile), UTF_8));
+        try (BufferedReader eventReader = new BufferedReader(new InputStreamReader(new FileInputStream(eventFile), UTF_8))) {
             String eventLine;
             while ((eventLine = eventReader.readLine()) != null) rememberEvent(eventLine);
         } catch (IOException unreadable) {
             // 지난 로그를 못 읽어도 새 로그는 남길 수 있다
-        } finally {
-            closeQuietly(eventReader);
         }
     }
 
@@ -220,10 +216,10 @@ final class SenderLog {
         return new File(logDirectory, logFileName);
     }
 
-    private static void closeQuietly(java.io.Closeable closeable) {
-        if (closeable == null) return;
+    private static void closeQuietly(BufferedWriter logWriter) {
+        if (logWriter == null) return;
         try {
-            closeable.close();
+            logWriter.close();
         } catch (IOException ignored) {
             // 닫는 중 오류는 더 할 수 있는 일이 없다
         }

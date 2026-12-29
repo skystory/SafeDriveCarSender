@@ -17,7 +17,7 @@ import java.lang.reflect.Method;
  */
 final class VehicleSpeedReader {
     static final String SOURCE_HSCAN = "hscan";
-    static final String SOURCE_BCM = "bcm";
+    private static final String SOURCE_BCM = "bcm";
 
     private static final String HSCAN_SERVICE_NAME = "tm_hscan_service";
     private static final String HSCAN_STUB_CLASS = "com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService$Stub";
@@ -75,7 +75,7 @@ final class VehicleSpeedReader {
                 + ", bcm=" + (bcmFailure.isEmpty() ? "정상" : bcmFailure);
     }
 
-    static boolean isPlausibleSpeed(float speedKmh) {
+    private static boolean isPlausibleSpeed(float speedKmh) {
         return !Float.isNaN(speedKmh) && speedKmh >= 0f && speedKmh < INVALID_SPEED_KMH;
     }
 

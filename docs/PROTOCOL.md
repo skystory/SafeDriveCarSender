@@ -17,7 +17,7 @@
 | `sentAtMs` | 보낸 시각(차의 시계, 1970년 기준 ms) |
 | `gpsValid` | 위치를 받은 지 3초 이내면 `true`. `false`면 위치 항목은 모두 `null` |
 | `latitude`, `longitude` | 위도·경도(도) |
-| `altitudeM` | LocationManager가 준 고도(m). 없으면 `null` |
+| `altitudeM` | LocationManager가 준 고도(m). 없으면 `null`. 위성이 부족해 0으로 나온 것도 `null`이며, 0은 위성 4개 이상으로 5초 넘게 이어질 때만 보냅니다 |
 | `accuracyM`, `bearingDeg`, `gpsSpeedKmh` | 오차 반경(m), 진행 방향(도), GPS 속도(km/h). 없으면 `null` |
 | `gpsFixTimeMs`, `gpsAgeMs` | GPS 시각, 위치를 받은 뒤 지난 시간(ms) |
 | `speedValid`, `speedKmh` | 차속(km/h). 못 읽으면 `false`, `null` |

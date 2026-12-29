@@ -52,7 +52,7 @@ final class UsbLogSaver {
         Process rootProcess = null;
         try {
             rootProcess = new ProcessBuilder(nemesisBinary, "root", "-c", shellCommand).redirectErrorStream(true).start();
-            return readUntilExit(rootProcess, SAVE_TIMEOUT_MS);
+            return readUntilExit(rootProcess);
         } catch (IOException startError) {
             return "";
         } catch (InterruptedException interrupted) {
@@ -64,10 +64,10 @@ final class UsbLogSaver {
     }
 
     /** 명령이 끝나거나 제한 시간이 될 때까지 출력을 모은다(응답 없는 명령에 묶이지 않게). */
-    private static String readUntilExit(Process rootProcess, long timeoutMs) throws IOException, InterruptedException {
+    private static String readUntilExit(Process rootProcess) throws IOException, InterruptedException {
         InputStream commandOutput = rootProcess.getInputStream();
         ByteArrayOutputStream collectedOutput = new ByteArrayOutputStream();
-        long deadlineNanos = System.nanoTime() + timeoutMs * 1000000L;
+        long deadlineNanos = System.nanoTime() + SAVE_TIMEOUT_MS * 1000000L;
         boolean exited = false;
         while (true) {
             while (commandOutput.available() > 0) collectedOutput.write(commandOutput.read());

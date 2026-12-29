@@ -21,7 +21,7 @@ import java.util.Map;
  */
 final class PhoneSender {
     static final int PHONE_PORT = 7726;
-    static final String ACK_PREFIX = "SAFEDRIVE_ACK";
+    private static final String ACK_PREFIX = "SAFEDRIVE_ACK";
     /** 이 시간 안에 수신 확인이 온 폰만 "받는 중"으로 센다. */
     static final long ACK_FRESH_MS = 3000L;
     private static final long BROADCAST_INTERVAL_MS = 1000L;
@@ -32,7 +32,7 @@ final class PhoneSender {
     private final Map<InetAddress, Long> lastAckAtMs = new HashMap<InetAddress, Long>();
     private DatagramSocket hotspotSocket;
     private InetAddress boundAddress;
-    private long lastBroadcastAtMs = Long.MIN_VALUE;
+    private long nextBroadcastAtMs;
     private long sentPacketCount;
     private String lastError = "";
 
@@ -58,12 +58,11 @@ final class PhoneSender {
             if (phoneError.isEmpty()) anySent = true;
             else sendError = phoneError;
         }
-        boolean broadcastDue = lastBroadcastAtMs == Long.MIN_VALUE || nowMs - lastBroadcastAtMs >= BROADCAST_INTERVAL_MS;
-        if (phoneAddresses.isEmpty() || broadcastDue) {
+        if (phoneAddresses.isEmpty() || nowMs >= nextBroadcastAtMs) {
             String broadcastError = sendTo(packetBytes, broadcastAddress);
             if (broadcastError.isEmpty()) {
                 anySent = true;
-                lastBroadcastAtMs = nowMs;
+                nextBroadcastAtMs = nowMs + BROADCAST_INTERVAL_MS;
             } else {
                 sendError = broadcastError;
             }

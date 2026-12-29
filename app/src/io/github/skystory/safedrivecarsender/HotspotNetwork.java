@@ -117,11 +117,10 @@ final class HotspotNetwork {
             String[] arpColumns = arpLine.trim().split("\\s+");
             if (arpColumns.length < 6 || !arpColumns[2].startsWith("0x")) continue;
             if (!interfaceName.equals(arpColumns[5]) || EMPTY_MAC.equals(arpColumns[3])) continue;
-            byte[] phoneAddressBytes = parseIpv4(arpColumns[0]);
-            if (phoneAddressBytes == null || (Integer.parseInt(arpColumns[2].substring(2), 16) & ARP_FLAG_COMPLETE) == 0) continue;
-            InetAddress phoneAddress = InetAddress.getByAddress(phoneAddressBytes);
+            if ((Integer.parseInt(arpColumns[2].substring(2), 16) & ARP_FLAG_COMPLETE) == 0) continue;
+            InetAddress phoneAddress = InetAddress.getByName(arpColumns[0]);
             if (phoneAddress.equals(hotspotAddress) || !isSameSubnet(phoneAddress, hotspotAddress, prefixLength)) continue;
-            if (!phoneAddresses.contains(phoneAddress)) phoneAddresses.add(phoneAddress);
+            phoneAddresses.add(phoneAddress);
         }
         return phoneAddresses;
     }
@@ -130,29 +129,13 @@ final class HotspotNetwork {
         return toAddress(toInt(address) | ~subnetMask(prefixLength));
     }
 
-    static boolean isSameSubnet(InetAddress firstAddress, InetAddress secondAddress, int prefixLength) {
+    private static boolean isSameSubnet(InetAddress firstAddress, InetAddress secondAddress, int prefixLength) {
         int mask = subnetMask(prefixLength);
         return (toInt(firstAddress) & mask) == (toInt(secondAddress) & mask);
     }
 
     private static int subnetMask(int prefixLength) {
         return prefixLength <= 0 ? 0 : -1 << (32 - Math.min(prefixLength, 32));
-    }
-
-    private static byte[] parseIpv4(String addressText) {
-        String[] octetTexts = addressText.split("\\.");
-        if (octetTexts.length != 4) return null;
-        byte[] addressBytes = new byte[4];
-        try {
-            for (int octetIndex = 0; octetIndex < 4; octetIndex++) {
-                int octetValue = Integer.parseInt(octetTexts[octetIndex]);
-                if (octetValue < 0 || octetValue > 255) return null;
-                addressBytes[octetIndex] = (byte) octetValue;
-            }
-        } catch (NumberFormatException notAnAddress) {
-            return null;
-        }
-        return addressBytes;
     }
 
     private static int toInt(InetAddress address) {

@@ -2,7 +2,7 @@
 
 Gen5W 헤드유닛(Android 4.4)의 **GPS와 차속**을 차량 핫스팟에 연결된 휴대폰으로 보내는 NEMESIS 패키지입니다. HMG-API는 쓰지 않습니다.
 
-현재 버전: **1.0.1**. **실차 확인 전입니다.**
+현재 버전: **1.0.4**. GPS·차속 읽기, 폰 전송, 자동 시작, USB 로그 저장은 1.0.1로 실차(DN8 HEV, 261103)에서 확인했습니다. 1.0.2~1.0.3에서 바꾼 고도 처리는 **실차 확인 전입니다.**
 
 ## 기능
 
@@ -13,8 +13,8 @@ Gen5W 헤드유닛(Android 4.4)의 **GPS와 차속**을 차량 핫스팟에 연�
 
 ## 설치
 
-- NEMESIS 패키지: `SafeDriveCarSender-1.0.1-nemesis.zip`
-- USB 설치: `SafeDriveCarSender-1.0.1-usb.zip`을 FAT32 USB 최상위에 풀고, 차를 세운 상태에서 꽂아 설치
+- NEMESIS 패키지: `SafeDriveCarSender-1.0.4-nemesis.zip`
+- USB 설치: `SafeDriveCarSender-1.0.4-usb.zip`을 FAT32 USB 최상위에 풀고, 차를 세운 상태에서 꽂아 설치
 
 ## 차에서 확인할 것
 
@@ -70,6 +70,7 @@ python3 tools/package_release.py              # dist/ 에 NEMESIS·USB ZIP
 | --- | --- |
 | `SenderService.java` | 0.2초 주기 작업, 상태 변화 기록 |
 | `CarLocationReader.java` | LocationManager에서 위치 받기 |
+| `AltitudeFilter.java` | 위성이 부족할 때 나오는 고도 0 걸러 내기 |
 | `VehicleSpeedReader.java` | 차속 읽기 |
 | `HotspotNetwork.java` | 핫스팟 주소와 붙은 폰 찾기 |
 | `PhoneSender.java`, `CarPacket.java` | UDP 전송, 수신 확인, JSON 만들기 |
