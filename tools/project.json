@@ -1,0 +1,82 @@
+{
+  "name": "SafeDriveCarSender",
+  "displayName": "SafeDriveCarSender",
+  "repository": "skystory/SafeDriveCarSender",
+  "version": {
+    "files": [
+      {
+        "path": "package/NEMESIS.data",
+        "namePattern": "(?m)^package-version=([0-9.]+)"
+      },
+      {
+        "path": "app/AndroidManifest.xml",
+        "namePattern": "android:versionName=\"([^\"]+)\"",
+        "codePattern": "android:versionCode=\"(\\d+)\""
+      }
+    ],
+    "previousPaths": [],
+    "format": "^\\d+\\.\\d+\\.\\d+$",
+    "example": "1.2.3",
+    "codeRule": "digits"
+  },
+  "build": {
+    "type": "nemesis",
+    "signingKeys": [
+      "app/release.keystore"
+    ],
+    "sourcePaths": [
+      "package",
+      "app"
+    ],
+    "app": {
+      "manifest": "app/AndroidManifest.xml",
+      "sources": "app/src",
+      "resources": "app/res",
+      "output": "app/out/SafeDriveCarSender.apk",
+      "keystore": "app/release.keystore",
+      "keyAlias": "safedrivecarsender",
+      "keystorePassword": "safedrivecarsender"
+    },
+    "tests": {
+      "javaSources": [
+        "tests/fakes/**/*.java",
+        "tests/src/**/*.java",
+        "app/src/io/github/skystory/safedrivecarsender/CarSnapshot.java",
+        "app/src/io/github/skystory/safedrivecarsender/AltitudeFilter.java",
+        "app/src/io/github/skystory/safedrivecarsender/CarLocationReader.java",
+        "app/src/io/github/skystory/safedrivecarsender/CarPacket.java",
+        "app/src/io/github/skystory/safedrivecarsender/SenderLog.java",
+        "app/src/io/github/skystory/safedrivecarsender/HotspotNetwork.java",
+        "app/src/io/github/skystory/safedrivecarsender/PhoneSender.java",
+        "app/src/io/github/skystory/safedrivecarsender/VehicleSpeedReader.java",
+        "app/src/io/github/skystory/safedrivecarsender/SettledText.java",
+        "app/src/io/github/skystory/safedrivecarsender/UsbLogSaver.java"
+      ],
+      "javaClasses": [],
+      "linuxJavaClasses": [
+        "io.github.skystory.safedrivecarsender.SenderTests"
+      ],
+      "shellTests": [
+        "tests/save_usb_test.py"
+      ]
+    }
+  },
+  "release": {
+    "tag": "v{version}",
+    "title": "SafeDriveCarSender {version}",
+    "files": [
+      {
+        "name": "SafeDriveCarSender-{version}-usb.zip",
+        "description": "USB 설치용. 압축을 풀어 FAT32 USB 최상위에 넣고 헤드유닛에 꽂습니다"
+      },
+      {
+        "name": "SafeDriveCarSender-{version}-nemesis.zip",
+        "description": "NEMESIS 패키지 그대로. 패키지 스토어 제출·NEMESIS Manager 설치용"
+      }
+    ],
+    "footer": ""
+  },
+  "git": {
+    "allowedFiles": []
+  }
+}

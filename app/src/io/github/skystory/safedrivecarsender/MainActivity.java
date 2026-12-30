@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
     private static final float DESIGN_WIDTH = 1920f;
     private static final float DESIGN_HEIGHT = 720f;
     private static final String EMPTY_VALUE = "—";
+    private static final String SUPPORTED_BRANCH_NOTICE = "OPTECH openpilot optech-hkg 브랜치 전용";
 
     private static final int COLOR_BACKGROUND = Color.rgb(15, 18, 22);
     private static final int COLOR_CARD = Color.rgb(28, 33, 40);
@@ -127,10 +128,11 @@ public final class MainActivity extends Activity {
     private View buildHeader() {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView titleText = label(getString(R.string.app_name), 32, COLOR_TEXT, true);
-        titleText.setSingleLine(true);
-        titleText.setEllipsize(TextUtils.TruncateAt.END);
-        header.addView(titleText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout titleBlock = new LinearLayout(this);
+        titleBlock.setOrientation(LinearLayout.VERTICAL);
+        titleBlock.addView(titleLine(getString(R.string.app_name), 32, COLOR_TEXT, true));
+        titleBlock.addView(titleLine(SUPPORTED_BRANCH_NOTICE, 22, COLOR_TEXT_DIM, false));
+        header.addView(titleBlock, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         sendingButton = addButton(header, "", new View.OnClickListener() {
             @Override
@@ -159,6 +161,15 @@ public final class MainActivity extends Activity {
             }
         });
         return header;
+    }
+
+    /** 제목 칸은 높이가 76 이라 두 줄이 들어가도록 글자 위아래 여백을 뺀다. */
+    private TextView titleLine(String text, int designTextSize, int textColor, boolean bold) {
+        TextView lineText = label(text, designTextSize, textColor, bold);
+        lineText.setIncludeFontPadding(false);
+        lineText.setSingleLine(true);
+        lineText.setEllipsize(TextUtils.TruncateAt.END);
+        return lineText;
     }
 
     private View buildSpeedCard() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NEMESIS 패키지 ZIP 과 USB 설치 ZIP 을 dist 폴더에 만들고, 만든 파일을 다시 열어 확인한다.
 
-사용: python3 tools/package_release.py   (먼저 app/build.sh 로 APK 를 만든다)"""
+tools/build_app.py 가 APK 를 만든 뒤 자동으로 실행한다."""
 import hashlib
 import io
 import re
@@ -56,7 +56,7 @@ def main():
     package_entries = {'NEMESIS.data': metadata.encode()}
     for package_file in sorted(PACKAGE_FOLDER.rglob('*')):
         entry_name = package_file.relative_to(PACKAGE_FOLDER).as_posix()
-        if package_file.is_file() and entry_name != 'NEMESIS.data':
+        if package_file.is_file() and entry_name != 'NEMESIS.data' and package_file.name != 'desktop.ini':
             package_entries[entry_name] = package_file.read_bytes()
     package_entries[metadata_value(metadata, 'path')] = APK_FILE.read_bytes()
     package_data = build_zip(package_entries)
