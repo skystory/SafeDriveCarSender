@@ -325,14 +325,25 @@ public final class MainActivity extends Activity {
         String satelliteLabel = snapshot.visibleSatelliteCount < 0 ? ""
                 : " · 위성 " + snapshot.usedSatelliteCount + "/" + snapshot.visibleSatelliteCount;
         if (snapshot.gpsValid) {
-            String accuracyLabel = snapshot.accuracyM == null ? "" : String.format(Locale.US, " · 오차 %.0f m", snapshot.accuracyM);
-            show(gpsStatusText, "수신 중" + accuracyLabel + satelliteLabel, COLOR_OK);
+            showValidGpsStatus(snapshot, satelliteLabel);
         } else if (!snapshot.gpsProviderEnabled) {
             show(gpsStatusText, "꺼짐 — 헤드유닛의 위치 설정을 확인하세요", COLOR_BAD);
         } else if (snapshot.hasLocation) {
             show(gpsStatusText, "신호 끊김 " + snapshot.gpsAgeMs / 1000L + "초 전 값" + satelliteLabel, COLOR_WARN);
         } else {
             show(gpsStatusText, "위치를 기다리는 중" + satelliteLabel, COLOR_WARN);
+        }
+    }
+
+    private void showValidGpsStatus(CarSnapshot snapshot, String satelliteLabel) {
+        // 헤드유닛은 추정한 위치도 오차 3 m 로 알려 주므로, 확인된 위치일 때만 오차를 보여 준다
+        if (snapshot.isPositionEstimated()) {
+            show(gpsStatusText, "추정 위치(위성 부족)" + satelliteLabel, COLOR_WARN);
+        } else if (!snapshot.positionTrusted) {
+            show(gpsStatusText, "위치 확인 중(실제와 다를 수 있음)" + satelliteLabel, COLOR_WARN);
+        } else {
+            String accuracyLabel = snapshot.accuracyM == null ? "" : String.format(Locale.US, " · 오차 %.0f m", snapshot.accuracyM);
+            show(gpsStatusText, "수신 중" + accuracyLabel + satelliteLabel, COLOR_OK);
         }
     }
 

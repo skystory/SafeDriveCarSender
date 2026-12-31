@@ -3,8 +3,10 @@ package io.github.skystory.safedrivecarsender;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.os.Build;
@@ -29,6 +31,8 @@ public final class SenderService extends Service {
     private static final int NOTIFICATION_ID = 7726;
     private static final String PREFERENCES_NAME = "sender";
     private static final String KEY_SENDING_ENABLED = "sending_enabled";
+    private static final String KEY_BOOT_ID = "boot_id";
+    private static final String KEY_SHUTDOWN_NOTICED = "shutdown_noticed";
     private static final long TICK_MS = 200L;
     private static final long HOTSPOT_SCAN_MS = 2000L;
     private static final long LOG_FLUSH_MS = 5000L;
@@ -36,6 +40,7 @@ public final class SenderService extends Service {
     private static final long DRIVE_LOG_STOPPED_MS = 10000L;
     private static final long SUMMARY_LOG_MS = 60000L;
     private static final long TICK_ERROR_LOG_MS = 60000L;
+    private static final long CORRECTION_LOG_MS = 60000L;
     private static final float MOVING_SPEED_KMH = 1f;
     private static final long EVENT_LOG_LIMIT_BYTES = 512L * 1024L;
     private static final long DRIVE_LOG_LIMIT_BYTES = 4L * 1024L * 1024L;
@@ -46,14 +51,18 @@ public final class SenderService extends Service {
     private final String sessionId = UUID.randomUUID().toString().substring(0, 8);
     private final StateChangeLogger stateChangeLogger = new StateChangeLogger();
     private final AltitudeFilter altitudeFilter = new AltitudeFilter();
+    private final PositionTrust positionTrust = new PositionTrust();
     private HandlerThread workerThread;
     private Handler workerHandler;
     private SenderLog senderLog;
     private CarLocationReader locationReader;
     private VehicleSpeedReader speedReader;
+    private BcmScaleChecker bcmScaleChecker;
     private HotspotNetwork hotspotNetwork;
     private PhoneSender phoneSender;
     private HotspotNetwork.ScanResult hotspotScan = new HotspotNetwork.ScanResult();
+    private long checkedFixAtMs;
+    private long nextCorrectionLogAtMs;
     private long packetSequence;
     private long nextTickAtUptimeMs;
     private long nextHotspotScanAtMs;
@@ -72,6 +81,16 @@ public final class SenderService extends Service {
             }
             nextTickAtUptimeMs = Math.max(nextTickAtUptimeMs + TICK_MS, SystemClock.uptimeMillis() + 20L);
             workerHandler.postAtTime(this, nextTickAtUptimeMs);
+        }
+    };
+
+    /** 헤드유닛이 정상 순서로 꺼질 때 온다. 다음에 켜졌을 때 갑자기 꺼진 것인지 구분하는 데 쓴다. */
+    private final BroadcastReceiver shutdownReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            preferences(context).edit().putBoolean(KEY_SHUTDOWN_NOTICED, true).commit();   // 곧 꺼지므로 바로 저장한다
+            senderLog.event("헤드유닛 종료 신호 받음");
+            senderLog.flush();
         }
     };
 
@@ -106,6 +125,7 @@ public final class SenderService extends Service {
     public void onCreate() {
         super.onCreate();
         senderLog = log(this);
+        String restartReport = takeRestartReport();         // 새 로그를 쓰기 전에 지난 기록의 시각을 본다
         locationReader = new CarLocationReader(this, senderLog);
         speedReader = new VehicleSpeedReader(this);
         hotspotNetwork = new HotspotNetwork(this);
@@ -113,12 +133,16 @@ public final class SenderService extends Service {
         startForeground(NOTIFICATION_ID, buildNotification());
         senderLog.event("서비스 시작 v" + versionName() + " (" + Build.PRODUCT + ", Android " + Build.VERSION.RELEASE
                 + ", session " + sessionId + ")");
+        senderLog.event(restartReport);
+        registerReceiver(shutdownReceiver, new IntentFilter(Intent.ACTION_SHUTDOWN));
         workerThread = new HandlerThread("sender-worker");
         workerThread.start();
         workerHandler = new Handler(workerThread.getLooper());
         nextSummaryAtMs = SystemClock.elapsedRealtime() + SUMMARY_LOG_MS;
         nextTickAtUptimeMs = SystemClock.uptimeMillis();
         workerHandler.post(tick);
+        bcmScaleChecker = new BcmScaleChecker(this, speedReader, senderLog);
+        bcmScaleChecker.start();
     }
 
     @Override
@@ -135,6 +159,8 @@ public final class SenderService extends Service {
 
     @Override
     public void onDestroy() {
+        unregisterReceiver(shutdownReceiver);
+        bcmScaleChecker.stop();
         workerHandler.post(new Runnable() {
             @Override
             public void run() {
@@ -147,6 +173,16 @@ public final class SenderService extends Service {
             }
         });
         super.onDestroy();
+    }
+
+    private String takeRestartReport() {
+        SharedPreferences preferences = preferences(this);
+        String currentBootId = RestartReport.readBootId();
+        String restartReport = RestartReport.describe(preferences.getString(KEY_BOOT_ID, ""), currentBootId,
+                SystemClock.elapsedRealtime(), senderLog.lastRecordAtMs(), System.currentTimeMillis(),
+                preferences.getBoolean(KEY_SHUTDOWN_NOTICED, false));
+        preferences.edit().putString(KEY_BOOT_ID, currentBootId).putBoolean(KEY_SHUTDOWN_NOTICED, false).apply();
+        return restartReport;
     }
 
     private void runTick() {
@@ -188,7 +224,23 @@ public final class SenderService extends Service {
         }
         snapshot.vehicleSpeedKmh = speedReader.readSpeedKmh();
         snapshot.vehicleSpeedSource = speedReader.lastSource();
+        checkPosition(snapshot, nowMs);
         return snapshot;
+    }
+
+    private void checkPosition(CarSnapshot snapshot, long nowMs) {
+        if (snapshot.hasLocation && locationReader.latestFixAtMs() != checkedFixAtMs) {
+            checkedFixAtMs = locationReader.latestFixAtMs();
+            float gpsSpeedKmh = snapshot.gpsSpeedKmh == null ? 0f : snapshot.gpsSpeedKmh;
+            float vehicleSpeedKmh = snapshot.vehicleSpeedKmh == null ? 0f : snapshot.vehicleSpeedKmh;
+            double correctionM = positionTrust.onNewFix(snapshot.latitude, snapshot.longitude,
+                    Math.max(gpsSpeedKmh, vehicleSpeedKmh), checkedFixAtMs);
+            if (correctionM > 0.0 && nowMs >= nextCorrectionLogAtMs) {
+                nextCorrectionLogAtMs = nowMs + CORRECTION_LOG_MS;
+                senderLog.event(String.format(Locale.US, "위치가 한 번에 %.0f m 옮겨짐 — 그 전 위치는 실제와 달랐을 수 있음", correctionM));
+            }
+        }
+        snapshot.positionTrusted = positionTrust.update(snapshot.gpsValid ? snapshot.usedSatelliteCount : -1, nowMs);
     }
 
     private void sendToPhones(CarSnapshot snapshot, long nowMs) {
@@ -225,12 +277,18 @@ public final class SenderService extends Service {
             if (sentInPeriod > 0) {
                 senderLog.event(String.format(Locale.US, "최근 1분: 전송 %d건, 폰 %d대(수신 확인 %d대), GPS %s, 차속 %s",
                         sentInPeriod, snapshot.connectedPhoneCount, snapshot.acknowledgedPhoneCount,
-                        snapshot.gpsValid ? "정상" : "없음",
+                        gpsSummary(snapshot),
                         snapshot.vehicleSpeedKmh == null ? "없음" : "정상(" + snapshot.vehicleSpeedSource + ")"));
             }
             summaryStartPacketCount = snapshot.sentPacketCount;
             nextSummaryAtMs = nowMs + SUMMARY_LOG_MS;
         }
+    }
+
+    private static String gpsSummary(CarSnapshot snapshot) {
+        if (!snapshot.gpsValid) return "없음";
+        String positionLabel = snapshot.isPositionEstimated() ? "추정" : snapshot.positionTrusted ? "정상" : "확인 중";
+        return positionLabel + "(위성 " + (snapshot.usedSatelliteCount < 0 ? "?" : snapshot.usedSatelliteCount + "개") + ")";
     }
 
     private Notification buildNotification() {
@@ -265,8 +323,7 @@ public final class SenderService extends Service {
         private long nextTickErrorLogAtMs;
 
         void compare(CarSnapshot snapshot, List<InetAddress> phoneAddresses, long nowMs) {
-            logIfSettled(gpsText, snapshot.gpsValid ? "GPS 위치 수신 중"
-                    : snapshot.gpsProviderEnabled ? "GPS 위치 없음(신호 대기)" : "GPS 위치 없음(위치 설정 꺼짐)", nowMs);
+            logIfSettled(gpsText, gpsState(snapshot), nowMs);
             // 실패 이유에는 계속 바뀌는 값이 들어갈 수 있어, 바뀌었는지는 출처로만 본다
             if (speedText.update("출처 " + snapshot.vehicleSpeedSource, nowMs, SETTLE_MS)) {
                 senderLog.event(snapshot.vehicleSpeedKmh != null ? "차속 읽는 중 — 출처 " + snapshot.vehicleSpeedSource
@@ -278,6 +335,12 @@ public final class SenderService extends Service {
             logIfSettled(phoneText, phoneList.toString(), nowMs);
             logIfSettled(acknowledgedText, "수신 확인을 보내는 폰 " + snapshot.acknowledgedPhoneCount + "대", nowMs);
             logIfSettled(sendErrorText, snapshot.sendError.isEmpty() ? "전송 오류 없음" : snapshot.sendError, nowMs);
+        }
+
+        private String gpsState(CarSnapshot snapshot) {
+            if (!snapshot.gpsValid) return snapshot.gpsProviderEnabled ? "GPS 위치 없음(신호 대기)" : "GPS 위치 없음(위치 설정 꺼짐)";
+            if (snapshot.isPositionEstimated()) return "GPS 추정 위치(위성 부족)";
+            return snapshot.positionTrusted ? "GPS 위치 수신 중" : "GPS 위치 확인 중(실제와 다를 수 있음)";
         }
 
         void tickFailed(RuntimeException tickError) {

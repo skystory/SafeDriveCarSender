@@ -30,7 +30,7 @@ final class SenderLog {
     private static final String DRIVE_FILE_NAME = "drive.csv";
     private static final String OLD_SUFFIX = ".old";
     static final String DRIVE_HEADER = "time,gps_valid,latitude,longitude,altitude_m,accuracy_m,bearing_deg,gps_speed_kmh,"
-            + "gps_age_ms,satellites_used,vehicle_speed_kmh,speed_source,phones,phones_acknowledged,sent_packets";
+            + "gps_age_ms,satellites_used,vehicle_speed_kmh,speed_source,phones,phones_acknowledged,sent_packets,position_trusted";
     private static final int RECENT_EVENT_LIMIT = 60;
     private static final Charset UTF_8 = Charset.forName("UTF-8");
 
@@ -58,7 +58,9 @@ final class SenderLog {
         rememberEvent(eventLine);
         try {
             if (eventWriter != null && eventSize >= eventSizeLimit) {
-                eventWriter = closeAndRotate(eventWriter, EVENT_FILE_NAME);
+                closeQuietly(eventWriter);
+                eventWriter = null;
+                rotate(EVENT_FILE_NAME);
             }
             if (eventWriter == null) {
                 eventWriter = openForAppend(EVENT_FILE_NAME);
@@ -77,9 +79,12 @@ final class SenderLog {
     synchronized void drive(CarSnapshot snapshot) {
         try {
             if (driveWriter != null && driveSize >= driveSizeLimit) {
-                driveWriter = closeAndRotate(driveWriter, DRIVE_FILE_NAME);
+                closeQuietly(driveWriter);
+                driveWriter = null;
+                rotate(DRIVE_FILE_NAME);
             }
             if (driveWriter == null) {
+                if (hasDifferentHeader(fileOf(DRIVE_FILE_NAME))) rotate(DRIVE_FILE_NAME);
                 driveWriter = openForAppend(DRIVE_FILE_NAME);
                 driveSize = fileOf(DRIVE_FILE_NAME).length();
                 if (driveSize == 0) driveSize += writeLine(driveWriter, DRIVE_HEADER);
@@ -135,6 +140,11 @@ final class SenderLog {
         return eventWriteFailed || driveWriteFailed;
     }
 
+    /** 로그를 마지막으로 쓴 시각(차의 시계). 로그가 없으면 0. */
+    synchronized long lastRecordAtMs() {
+        return Math.max(fileOf(EVENT_FILE_NAME).lastModified(), fileOf(DRIVE_FILE_NAME).lastModified());
+    }
+
     File directory() {
         return logDirectory;
     }
@@ -156,6 +166,7 @@ final class SenderLog {
         csvLine.append(',').append(snapshot.connectedPhoneCount);
         csvLine.append(',').append(snapshot.acknowledgedPhoneCount);
         csvLine.append(',').append(snapshot.sentPacketCount);
+        csvLine.append(',').append(snapshot.gpsValid && snapshot.positionTrusted ? 1 : 0);
         return csvLine.toString();
     }
 
@@ -198,12 +209,19 @@ final class SenderLog {
         }
     }
 
-    private BufferedWriter closeAndRotate(BufferedWriter currentWriter, String logFileName) throws IOException {
-        closeQuietly(currentWriter);
+    /** 이전 버전이 만든 파일은 칸이 달라서 이어 쓰면 안 된다. */
+    private static boolean hasDifferentHeader(File driveFile) throws IOException {
+        if (driveFile.length() == 0) return false;
+        try (BufferedReader headerReader = new BufferedReader(new InputStreamReader(new FileInputStream(driveFile), UTF_8))) {
+            return !DRIVE_HEADER.equals(headerReader.readLine());
+        }
+    }
+
+    /** 닫힌 로그 파일을 .old 로 바꾼다. */
+    private void rotate(String logFileName) throws IOException {
         File oldFile = fileOf(logFileName + OLD_SUFFIX);
         if (oldFile.exists() && !oldFile.delete()) throw new IOException("지난 로그를 지울 수 없음");
         if (!fileOf(logFileName).renameTo(oldFile)) throw new IOException("로그 이름을 바꿀 수 없음");
-        return null;
     }
 
     private static int writeLine(BufferedWriter logWriter, String logLine) throws IOException {

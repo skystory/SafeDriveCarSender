@@ -24,6 +24,8 @@ final class CarSnapshot {
     long gpsAgeMs = -1L;
     int visibleSatelliteCount = -1;
     int usedSatelliteCount = -1;
+    /** 위치가 실제와 크게 다르지 않다고 확인됐는지. 판단 방법은 PositionTrust. */
+    boolean positionTrusted;
 
     // 차속
     Float vehicleSpeedKmh;
@@ -38,4 +40,9 @@ final class CarSnapshot {
     long sentPacketCount;
     String sendError = "";
     boolean logWriteFailed;
+
+    /** 위성 없이 추정한 위치인지. 위성 수를 모르는 경우도 포함한다. */
+    boolean isPositionEstimated() {
+        return usedSatelliteCount < PositionTrust.MIN_SATELLITES_FOR_FIX;
+    }
 }

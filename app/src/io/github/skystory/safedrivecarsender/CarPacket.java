@@ -11,7 +11,7 @@ final class CarPacket {
 
     static String toJson(CarSnapshot snapshot, String sessionId, long sequence) {
         boolean gpsValid = snapshot.gpsValid;
-        StringBuilder json = new StringBuilder(400);
+        StringBuilder json = new StringBuilder(450);
         json.append("{\"type\":\"").append(PACKET_TYPE).append('"');
         json.append(",\"version\":").append(PROTOCOL_VERSION);
         json.append(",\"session\":\"").append(sessionId).append('"');
@@ -26,6 +26,8 @@ final class CarPacket {
         appendNumber(json, "gpsSpeedKmh", gpsValid ? snapshot.gpsSpeedKmh : null, 1);
         json.append(",\"gpsFixTimeMs\":").append(gpsValid ? String.valueOf(snapshot.gpsFixTimeMs) : "null");
         json.append(",\"gpsAgeMs\":").append(gpsValid ? String.valueOf(snapshot.gpsAgeMs) : "null");
+        json.append(",\"satellitesUsed\":").append(snapshot.usedSatelliteCount >= 0 ? String.valueOf(snapshot.usedSatelliteCount) : "null");
+        json.append(",\"positionTrusted\":").append(gpsValid && snapshot.positionTrusted);
         json.append(",\"speedValid\":").append(snapshot.vehicleSpeedKmh != null);
         appendNumber(json, "speedKmh", snapshot.vehicleSpeedKmh, 1);
         json.append(",\"speedSource\":");

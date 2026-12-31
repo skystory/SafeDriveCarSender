@@ -4,11 +4,12 @@ Gen5W 헤드유닛(Android 4.4)의 **GPS와 차속을 차량 핫스팟에 연결
 
 > **OPTECH openpilot 전용:** 이 패키지는 [OPTECH-KR/openpilot](https://github.com/OPTECH-KR/openpilot/tree/optech-hkg)의 `optech-hkg` 브랜치 전용입니다.
 
-GPS·차속 읽기, 폰 전송, 자동 시작, USB 로그 저장은 1.0.1로 DN8 HEV에서 확인했습니다. 1.0.2~1.0.3에서 바꾼 고도 처리는 실차 확인 전입니다. 설치 파일은 [릴리스](https://github.com/skystory/SafeDriveCarSender/releases)에 있습니다.
+GPS·차속 읽기, 폰 전송과 수신 확인, 자동 시작, USB 로그 저장은 1.0.5로 DN8 HEV에서 확인했습니다. 1.0.6에서 더한 위치 신뢰도와 재부팅 기록, 1.0.7에서 고친 예비 차속은 실차 확인 전입니다. 설치 파일은 [릴리스](https://github.com/skystory/SafeDriveCarSender/releases)에 있습니다.
 
 ## 주요 기능
 
 - 위도·경도·고도와 차속을 0.2초마다 UDP 7726으로 전송 — [전송 형식](docs/PROTOCOL.md)
+- 지하에서 출발할 때처럼 위치가 틀릴 수 있으면 휴대폰에 함께 알림(위치 신뢰도)
 - NEMESIS의 **런처** 버튼으로 실시간 값과 GPS·핫스팟·휴대폰·전송 상태 표시
 - 부팅하면 자동 시작
 - 로그 기록과 USB 저장
@@ -37,7 +38,7 @@ GPS·차속 읽기, 폰 전송, 자동 시작, USB 로그 저장은 1.0.1로 DN8
 
 | 파일 | 내용 | 최대 크기 |
 | --- | --- | --- |
-| `event.log` | 시작, GPS·차속·핫스팟·폰 상태 변화, 오류, 1분 요약 | 512KB + 지난 파일 1개 |
+| `event.log` | 시작과 재부팅, GPS·차속·핫스팟·폰 상태 변화, 오류, 1분 요약 | 512KB + 지난 파일 1개 |
 | `drive.csv` | 위치·차속 기록. 주행 중 1초, 정차 중 10초 간격 | 4MB + 지난 파일 1개 |
 
 **로그 USB 저장**을 누르면 USB의 `SafeDriveCarSender/<날짜-시각>/`에 복사합니다. 앱을 제거하면 차에 남은 로그도 지워집니다.
@@ -61,8 +62,11 @@ GPS·차속 읽기, 폰 전송, 자동 시작, USB 로그 저장은 1.0.1로 DN8
 | 소스(`app/src/…/safedrivecarsender/`) | 하는 일 |
 | --- | --- |
 | `SenderService.java` | 0.2초 주기 작업, 상태 변화 기록 |
-| `CarLocationReader.java`, `AltitudeFilter.java` | 위치 받기, 위성이 부족할 때 나오는 고도 0 걸러 내기 |
+| `CarLocationReader.java`, `AltitudeFilter.java` | 위치 받기, 위성이 부족할 때 나오는 틀린 고도 걸러 내기 |
+| `PositionTrust.java` | 위치를 믿어도 되는지 판단 |
+| `RestartReport.java` | 재부팅인지 앱만 다시 시작된 것인지 기록 |
 | `VehicleSpeedReader.java` | 차속 읽기. `tm_hscan_service`의 계기판 속도를 쓰고, 안 되면 `BCMManager`를 씀 |
+| `BcmScaleChecker.java`, `BcmScaleEstimator.java` | 두 차속을 견줘 `BCMManager` 값에 곱할 배율(1.0 또는 0.5)을 정함 |
 | `HotspotNetwork.java` | 핫스팟 주소와 연결된 휴대폰 찾기 |
 | `PhoneSender.java`, `CarPacket.java` | UDP 전송, 수신 확인, JSON 만들기 |
 | `SenderLog.java`, `UsbLogSaver.java` | 로그, USB 저장 |

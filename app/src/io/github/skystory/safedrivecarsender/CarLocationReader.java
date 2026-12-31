@@ -121,6 +121,11 @@ final class CarLocationReader {
         return latestLocation;
     }
 
+    /** 마지막 위치를 받은 시각(부팅 후 지난 시간). */
+    long latestFixAtMs() {
+        return latestFixAtMs;
+    }
+
     /** 마지막 위치를 받은 지 지난 시간. 받은 적이 없으면 -1. */
     long fixAgeMs() {
         return latestLocation == null ? -1L : SystemClock.elapsedRealtime() - latestFixAtMs;

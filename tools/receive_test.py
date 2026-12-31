@@ -28,6 +28,7 @@ def main():
         last_session, last_sequence = packet['session'], packet['seq']
         receive_socket.sendto(f'SAFEDRIVE_ACK {packet["seq"]}'.encode(), sender_address)
         print(f'#{packet["seq"]} 위도 {packet["latitude"]} 경도 {packet["longitude"]} 고도 {packet["altitudeM"]} m'
+              f' | 위성 {packet.get("satellitesUsed")} 위치 믿음 {packet.get("positionTrusted")}'
               f' | 차속 {packet["speedKmh"]} km/h ({packet["speedSource"]})', flush=True)
 
 

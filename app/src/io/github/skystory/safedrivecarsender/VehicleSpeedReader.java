@@ -11,7 +11,8 @@ import java.lang.reflect.Method;
  * 차속(km/h)을 순정 시스템 서비스에서 직접 읽는다(읽기 전용, HMG-API 를 쓰지 않음).
  * <ol>
  * <li>tm_hscan_service 의 getCarSpeed((byte) 0) — 계기판 표시 속도, km/h</li>
- * <li>안 되면 BCMManager.getSpeed_KMHUnit() — 1 km/h 가 2 로 오므로 0.5 를 곱한다</li>
+ * <li>안 되면 BCMManager.getSpeed_KMHUnit() × 배율. 이미 km/h 로 오는 차와 1 km/h 가 2 로 오는 차가 있어
+ *     배율은 BcmScaleChecker 가 달리는 동안 정한다</li>
  * </ol>
  * 함수는 번호가 아니라 이름으로 찾는다. 번호는 펌웨어마다 다를 수 있다.
  */
@@ -23,7 +24,6 @@ final class VehicleSpeedReader {
     private static final String HSCAN_STUB_CLASS = "com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService$Stub";
     private static final String BCM_MANAGER_CLASS = "com.hkmc.bcm.BCMManager";
     private static final byte UNIT_KMH = 0;
-    private static final float BCM_COUNT_TO_KMH = 0.5f;
     /** 표시 속도는 0.5 단위 9비트라 255 이상은 "값 없음"으로 본다. */
     private static final float INVALID_SPEED_KMH = 255f;
     private static final long LOOKUP_RETRY_MS = 5000L;
@@ -33,6 +33,7 @@ final class VehicleSpeedReader {
     private Method hscanSpeedMethod;
     private Object bcmManager;
     private Method bcmSpeedMethod;
+    private volatile float bcmScale = BcmScaleEstimator.DEFAULT_SCALE;   // 정하는 쪽은 다른 스레드
     private long nextHscanLookupAtMs;
     private long nextBcmLookupAtMs;
     private String lastSource = "";
@@ -45,23 +46,56 @@ final class VehicleSpeedReader {
 
     /** 현재 차속. 읽지 못하면 null. */
     Float readSpeedKmh() {
+        Float hscanSpeedKmh = readHscanKmh();
+        if (hscanSpeedKmh != null) {
+            lastSource = SOURCE_HSCAN;
+            return hscanSpeedKmh;
+        }
+        Float bcmRawSpeed = readBcmRawSpeed();
+        if (bcmRawSpeed != null && isPlausibleSpeed(bcmRawSpeed * bcmScale)) {
+            lastSource = SOURCE_BCM;
+            return bcmRawSpeed * bcmScale;
+        }
+        if (bcmRawSpeed != null) bcmFailure = "잘못된 값 " + bcmRawSpeed;
+        lastSource = "";
+        return null;
+    }
+
+    /** BCM 속도에 곱할 배율. 다른 스레드에서 불러도 된다. */
+    void setBcmScale(float bcmScale) {
+        this.bcmScale = bcmScale;
+    }
+
+    /** 계기판 표시 속도. 읽지 못하면 null. */
+    Float readHscanKmh() {
         long nowMs = SystemClock.elapsedRealtime();
         if (hscanSpeedMethod == null && nowMs >= nextHscanLookupAtMs) {
             nextHscanLookupAtMs = nowMs + LOOKUP_RETRY_MS;
             connectHscan();
         }
-        Float hscanSpeedKmh = readHscanSpeed();
-        if (hscanSpeedKmh != null) {
-            lastSource = SOURCE_HSCAN;
-            return hscanSpeedKmh;
-        }
+        return readHscanSpeed();
+    }
+
+    /** 배율을 곱하지 않은 BCM 값. 읽지 못하면 null. */
+    Float readBcmRawSpeed() {
+        long nowMs = SystemClock.elapsedRealtime();
         if (bcmSpeedMethod == null && nowMs >= nextBcmLookupAtMs) {
             nextBcmLookupAtMs = nowMs + LOOKUP_RETRY_MS;
             connectBcm();
         }
-        Float bcmSpeedKmh = readBcmSpeed();
-        lastSource = bcmSpeedKmh != null ? SOURCE_BCM : "";
-        return bcmSpeedKmh;
+        if (bcmSpeedMethod == null) return null;
+        try {
+            float bcmRawSpeed = ((Number) bcmSpeedMethod.invoke(bcmManager)).floatValue();
+            if (bcmRawSpeed >= 0f && !Float.isInfinite(bcmRawSpeed)) {      // NaN 도 걸러진다
+                bcmFailure = "";
+                return bcmRawSpeed;
+            }
+            bcmFailure = "잘못된 값 " + bcmRawSpeed;
+        } catch (Throwable readError) {
+            bcmFailure = describe(readError);
+            bcmSpeedMethod = null;
+        }
+        return null;
     }
 
     /** 마지막으로 읽은 출처. 읽지 못했으면 빈 문자열. */
@@ -124,22 +158,6 @@ final class VehicleSpeedReader {
         } catch (Throwable readError) {
             hscanFailure = describe(readError);
             hscanSpeedMethod = null;                       // 서비스가 다시 시작됐을 수 있어 새로 연결한다
-        }
-        return null;
-    }
-
-    private Float readBcmSpeed() {
-        if (bcmSpeedMethod == null) return null;
-        try {
-            float speedKmh = ((Number) bcmSpeedMethod.invoke(bcmManager)).floatValue() * BCM_COUNT_TO_KMH;
-            if (isPlausibleSpeed(speedKmh)) {
-                bcmFailure = "";
-                return speedKmh;
-            }
-            bcmFailure = "잘못된 값 " + speedKmh;
-        } catch (Throwable readError) {
-            bcmFailure = describe(readError);
-            bcmSpeedMethod = null;
         }
         return null;
     }
