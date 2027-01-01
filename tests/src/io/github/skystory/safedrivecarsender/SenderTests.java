@@ -127,7 +127,7 @@ public final class SenderTests {
     private static boolean drive(PositionTrust positionTrust, double latitude, int usedSatelliteCount, long fromMs, int secondCount) {
         boolean trusted = false;
         for (long nowMs = fromMs; nowMs <= fromMs + secondCount * 1000L; nowMs += 1000L) {
-            check(positionTrust.onNewFix(latitude, 127.0, 0.0, nowMs) == 0.0, "제자리 위치는 바로잡힌 것이 아님");
+            check(positionTrust.onNewFix(latitude, 127.0, nowMs) == 0.0, "제자리 위치는 바로잡힌 것이 아님");
             trusted = positionTrust.update(usedSatelliteCount, nowMs);
         }
         return trusted;
@@ -137,7 +137,8 @@ public final class SenderTests {
         PositionTrust undergroundTrust = new PositionTrust();
         check(!drive(undergroundTrust, 37.0, 0, 0L, 60), "지하: 위성 없음");
         check(!drive(undergroundTrust, 37.0, 5, 61000L, 60), "위성 4~5개만으로는 믿지 않음");
-        double correctionM = undergroundTrust.onNewFix(37.003, 127.0, 20.0, 122000L);
+        undergroundTrust.noteSpeed(20.0);
+        double correctionM = undergroundTrust.onNewFix(37.003, 127.0, 122000L);
         check(correctionM > 330.0 && correctionM < 337.0, "바로잡힌 거리 " + correctionM);
         check(!undergroundTrust.update(5, 122000L) && !undergroundTrust.update(5, 126900L), "바로잡힌 직후에는 아직 확인 중");
         check(undergroundTrust.update(5, 127000L), "바로잡힌 뒤 위성 4개 이상이 5초 이어지면 믿음");
@@ -154,9 +155,12 @@ public final class SenderTests {
             check(!flickerTrust.update(second % 4 == 0 ? 5 : 7, second * 1000L), "위성 수가 오르내리면 이어진 것이 아님");
         }
         PositionTrust highwayTrust = new PositionTrust();
-        highwayTrust.onNewFix(37.0, 127.0, 110.0, 0L);
-        check(highwayTrust.onNewFix(37.0025, 127.0, 110.0, 10000L) == 0.0, "10초 끊긴 동안 달린 거리는 바로잡힌 것이 아님");
-        check(highwayTrust.onNewFix(37.0025, 127.004, 110.0, 11000L) > 300.0, "동서 방향으로 튄 것도 앎");
+        highwayTrust.onNewFix(37.0, 127.0, 0L);
+        highwayTrust.noteSpeed(110.0);
+        highwayTrust.noteSpeed(20.0);
+        check(highwayTrust.onNewFix(37.0025, 127.0, 10000L) == 0.0, "10초 끊긴 동안 빨리 달리다 감속해도 바로잡힌 것이 아님");
+        highwayTrust.noteSpeed(20.0);
+        check(highwayTrust.onNewFix(37.0025, 127.004, 11000L) > 300.0, "동서 방향으로 튄 것도 앎");
         check(!highwayTrust.update(9, 11000L) && highwayTrust.update(9, 16000L), "튄 뒤에는 다시 확인");
     }
 

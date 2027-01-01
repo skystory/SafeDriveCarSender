@@ -2,8 +2,8 @@
 <!-- versionName 은 package/NEMESIS.data 의 package-version 과 맞추고, versionCode 도 릴리스마다 올린다 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.skystory.safedrivecarsender"
-    android:versionCode="107"
-    android:versionName="1.0.7">
+    android:versionCode="108"
+    android:versionName="1.0.8">
 
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
 

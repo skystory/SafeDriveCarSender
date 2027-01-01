@@ -31,24 +31,31 @@ final class PositionTrust {
     private long previousFixAtMs;
     private double previousLatitude;
     private double previousLongitude;
+    /** 지난 위치를 받은 뒤 가장 빨랐던 속도. 위치가 끊긴 동안 달린 거리를 가늠한다. */
+    private double fastestSpeedKmh;
+
+    /** 주기마다, 새 위치를 넣기 전에 부른다. speedKmh 는 차속과 GPS 속도 중 큰 값. */
+    void noteSpeed(double speedKmh) {
+        fastestSpeedKmh = Math.max(fastestSpeedKmh, speedKmh);
+    }
 
     /**
      * 새 위치를 받을 때마다 부른다.
      *
-     * @param speedKmh 그때의 속도. 차속과 GPS 속도 중 큰 값
      * @return 위치가 한 번에 바로잡힌 거리(m). 바로잡힌 것이 아니면 0
      */
-    double onNewFix(double latitude, double longitude, double speedKmh, long fixAtMs) {
+    double onNewFix(double latitude, double longitude, long fixAtMs) {
         double correctionM = 0.0;
         if (hasPreviousFix) {
             double movedM = distanceM(previousLatitude, previousLongitude, latitude, longitude);
-            double drivableM = speedKmh / 3.6 * (fixAtMs - previousFixAtMs) / 1000.0;
+            double drivableM = fastestSpeedKmh / 3.6 * (fixAtMs - previousFixAtMs) / 1000.0;
             if (movedM > drivableM + CORRECTION_DISTANCE_M) correctionM = movedM;
         }
         hasPreviousFix = true;
         previousFixAtMs = fixAtMs;
         previousLatitude = latitude;
         previousLongitude = longitude;
+        fastestSpeedKmh = 0.0;
         if (correctionM > 0.0) {
             trusted = false;
             corrected = true;

@@ -229,12 +229,12 @@ public final class SenderService extends Service {
     }
 
     private void checkPosition(CarSnapshot snapshot, long nowMs) {
+        float gpsSpeedKmh = snapshot.gpsSpeedKmh == null ? 0f : snapshot.gpsSpeedKmh;
+        float vehicleSpeedKmh = snapshot.vehicleSpeedKmh == null ? 0f : snapshot.vehicleSpeedKmh;
+        positionTrust.noteSpeed(Math.max(gpsSpeedKmh, vehicleSpeedKmh));
         if (snapshot.hasLocation && locationReader.latestFixAtMs() != checkedFixAtMs) {
             checkedFixAtMs = locationReader.latestFixAtMs();
-            float gpsSpeedKmh = snapshot.gpsSpeedKmh == null ? 0f : snapshot.gpsSpeedKmh;
-            float vehicleSpeedKmh = snapshot.vehicleSpeedKmh == null ? 0f : snapshot.vehicleSpeedKmh;
-            double correctionM = positionTrust.onNewFix(snapshot.latitude, snapshot.longitude,
-                    Math.max(gpsSpeedKmh, vehicleSpeedKmh), checkedFixAtMs);
+            double correctionM = positionTrust.onNewFix(snapshot.latitude, snapshot.longitude, checkedFixAtMs);
             if (correctionM > 0.0 && nowMs >= nextCorrectionLogAtMs) {
                 nextCorrectionLogAtMs = nowMs + CORRECTION_LOG_MS;
                 senderLog.event(String.format(Locale.US, "위치가 한 번에 %.0f m 옮겨짐 — 그 전 위치는 실제와 달랐을 수 있음", correctionM));

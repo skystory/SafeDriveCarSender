@@ -3,7 +3,6 @@ package io.github.skystory.safedrivecarsender;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.os.Process;
 
 /**
  * 달리는 동안 hscan 과 BCM 속도를 견줘 BCM 배율을 정하고, 결과를 event.log 에 한 번만 남긴다.
@@ -38,16 +37,26 @@ final class BcmScaleChecker {
     }
 
     void start() {
-        checkThread = new HandlerThread("bcm-scale", Process.THREAD_PRIORITY_BACKGROUND);
+        checkThread = new HandlerThread("bcm-scale");   // 우선순위를 낮추면 로그 잠금을 쥔 채 밀려 전송이 기다릴 수 있다
         checkThread.start();
         final Handler checkHandler = new Handler(checkThread.getLooper());
         checkHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (checkOnce()) checkThread.quit();
+                if (isFinished()) checkThread.quit();
                 else checkHandler.postDelayed(this, CHECK_INTERVAL_MS);
             }
         });
+    }
+
+    /** 비교는 보조 기능이라, 여기서 난 오류로 앱이 꺼져 전송까지 멈추면 안 된다. */
+    private boolean isFinished() {
+        try {
+            return checkOnce();
+        } catch (RuntimeException checkError) {
+            senderLog.event("BCM 배율 확인 중단 — " + checkError);
+            return true;
+        }
     }
 
     void stop() {
